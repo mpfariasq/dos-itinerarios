@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Generador de Itinerarios - Colegio San José</title>
+    <title>Itinerario de aprendizajes - Colegio San José</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Lucide Icons -->
@@ -44,7 +44,7 @@
                 </div>
                 <div>
                     <h1 class="text-2xl md:text-3xl font-bold text-slate-900">Colegio San José</h1>
-                    <p class="text-sm text-slate-500 font-medium">Generador de Itinerarios de Aprendizajes — Ciclo Lectivo 2026</p>
+                    <p class="text-sm text-slate-500 font-medium">Itinerario de aprendizajes — Ciclo Lectivo 2026</p>
                 </div>
             </div>
             <div class="bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2 text-emerald-800 text-sm font-medium flex items-center gap-2">
@@ -163,7 +163,7 @@
                     </h3>
                     <div class="relative mb-3">
                         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                        <input type="text" id="search-student" placeholder="Buscar alumno por nombre o legajo/DNI..." oninput="filterStudents()" class="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <input type="text" id="search-student" placeholder="Buscar alumno por nombre o DNI..." oninput="filterStudents()" class="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
                     <div id="students-list-container" class="max-h-[300px] overflow-y-auto space-y-1 pr-1 text-sm text-slate-400 italic text-center py-4">
                         Sube al menos un archivo para listar los estudiantes.
@@ -207,17 +207,27 @@
                                 </div>
                             </div>
                             
-                            <h3 class="text-center text-sm font-bold text-slate-800 tracking-wider mb-6">ITINERARIO DE APRENDIZAJE</h3>
+                            <h3 class="text-center text-sm font-bold text-slate-800 tracking-wider mb-6">ITINERARIO DE APRENDIZAJES</h3>
 
-                            <!-- Info Alumno -->
-                            <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 mb-6 flex justify-between items-center">
-                                <div>
-                                    <span class="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Estudiante</span>
-                                    <span id="preview-student-name" class="text-lg font-bold text-blue-900">—</span>
+                            <!-- Info Alumno: Nombre arriba, DNI abajo, Fecha al final -->
+                            <div class="bg-slate-50 rounded-lg p-5 border border-slate-200 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                                <div class="space-y-3">
+                                    <div>
+                                        <span class="text-[9px] uppercase font-bold text-slate-400 block tracking-wider leading-none">Estudiante</span>
+                                        <span id="preview-student-name" class="text-xl font-bold text-blue-900 leading-tight block">—</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-[9px] uppercase font-bold text-slate-400 block tracking-wider leading-none">DNI</span>
+                                        <span id="preview-student-dni" class="text-sm font-bold text-slate-700 block">—</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-[9px] uppercase font-bold text-slate-400 block tracking-wider leading-none">Fecha de Emisión</span>
+                                        <span id="preview-student-date" class="text-xs font-semibold text-slate-600 block">—</span>
+                                    </div>
                                 </div>
-                                <div class="text-right">
-                                    <span class="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Grado / Curso</span>
-                                    <span id="preview-student-grade" class="text-base font-bold text-slate-800">—</span>
+                                <div class="text-left md:text-right shrink-0">
+                                    <span class="text-[9px] uppercase font-bold text-slate-400 block tracking-wider leading-none">Grado / Curso</span>
+                                    <span id="preview-student-grade" class="text-base font-bold text-slate-800 block">—</span>
                                 </div>
                             </div>
 
@@ -262,6 +272,16 @@
             religion: { label: "Educación Religiosa" },
             robotica: { label: "Robótica y Programación" }
         };
+
+        // Función auxiliar para obtener mes y año actual en español
+        function getGenerationDateText() {
+            const date = new Date();
+            const months = [
+                "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", 
+                "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+            ];
+            return `${months[date.getMonth()]} de ${date.getFullYear()}`;
+        }
 
         // Alerta personalizada para la UI (reemplaza alert)
         function showAlert(message, type = "success") {
@@ -436,7 +456,7 @@
             let cursoDetectado = "Grado No Especificado"; 
             let materiaDetectada = SUBJECTS_CONFIG[subjectKey].label;
 
-            // Mapeo dinámico de índices de columna para soportar legajo/DNI
+            // Mapeo dinámico de índices de columna para soportar DNI/legajo
             let colIndexOrden = 0;
             let colIndexLegajo = 1; // Columna DNI/Legajo por defecto
             let colIndexNombre = 2; // Nombre completo por defecto
@@ -493,12 +513,12 @@
                     continue;
                 }
 
-                // Usamos la matrícula/legajo como llave, o en su defecto el nombre completo
+                // Usamos la matrícula/DNI como llave, o en su defecto el nombre completo
                 const studentKey = matricula || nombreCompleto;
 
                 if (!database[studentKey]) {
                     database[studentKey] = {
-                        matricula: matricula, // Se guarda el número de DNI o legajo
+                        matricula: matricula, // Se guarda el número de DNI
                         nombre: nombreCompleto,
                         grado: cursoDetectado,
                         materias: {}
@@ -566,6 +586,8 @@
             });
 
             document.getElementById('preview-student-name').innerText = "—";
+            document.getElementById('preview-student-dni').innerText = "—";
+            document.getElementById('preview-student-date').innerText = "—";
             document.getElementById('preview-student-grade').innerText = "—";
             document.getElementById('preview-subjects-container').innerHTML = `
                 <div class="text-center py-20 text-slate-400">
@@ -611,8 +633,8 @@
                 btn.className = `w-full text-left px-3 py-2.5 rounded-xl transition text-xs flex items-center justify-between gap-2 border ${selectedStudentKey === key ? 'bg-blue-50 border-blue-200 text-blue-900 font-semibold' : 'bg-white hover:bg-slate-50 border-slate-100 text-slate-700'}`;
                 btn.onclick = () => selectStudent(key);
                 
-                // Mostrar nombre del estudiante acompañado directamente de su DNI/legajo numérico sin leyenda
-                const displayLabel = s.matricula ? `${s.nombre} (${s.matricula})` : s.nombre;
+                // Mostrar nombre del estudiante acompañado directamente de su DNI de manera limpia
+                const displayLabel = s.matricula ? `${s.nombre} (DNI: ${s.matricula})` : s.nombre;
 
                 btn.innerHTML = `
                     <div class="truncate max-w-[80%]">
@@ -650,9 +672,10 @@
             selectedStudentKey = key;
             const student = database[key];
 
-            // Al lado del nombre figura el DNI/Legajo de manera limpia: Nombre (Número)
-            const studentLabel = student.matricula ? `${student.nombre} (${student.matricula})` : student.nombre;
-            document.getElementById('preview-student-name').innerText = studentLabel;
+            // Renderizar la previsualización del alumno
+            document.getElementById('preview-student-name').innerText = student.nombre;
+            document.getElementById('preview-student-dni').innerText = student.matricula || "—";
+            document.getElementById('preview-student-date').innerText = getGenerationDateText();
             document.getElementById('preview-student-grade').innerText = student.grado;
 
             const container = document.getElementById('preview-subjects-container');
@@ -809,34 +832,69 @@
             doc.setFont("helvetica", "bold");
             doc.setFontSize(11);
             doc.setTextColor(15, 23, 42);
-            doc.text("ITINERARIO DE APRENDIZAJE", 105, 37, { align: 'center' });
+            doc.text("ITINERARIO DE APRENDIZAJES", 105, 37, { align: 'center' });
 
+            // Cuadro de Información: Nombre arriba, DNI abajo, Fecha al final
             let currentY = 42;
             doc.setFillColor(248, 250, 252);
             doc.setDrawColor(226, 232, 240);
-            doc.roundedRect(marginX, currentY, 175, 16, 2, 2, 'FD');
+            // Incrementamos la altura del cuadro de información de 16 a 24 para dar espacio
+            doc.roundedRect(marginX, currentY, 175, 24, 2, 2, 'FD');
 
+            // Etiqueta Estudiante
             doc.setFont("helvetica", "normal");
-            doc.setFontSize(8);
+            doc.setFontSize(7.5);
             doc.setTextColor(148, 163, 184);
-            doc.text("ESTUDIANTE", marginX + 5, currentY + 5);
-            doc.text("CURSO / GRADO", 190 - 5, currentY + 5, { align: 'right' });
-
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(11);
-            doc.setTextColor(30, 41, 59);
+            doc.text("ESTUDIANTE", marginX + 5, currentY + 4.5);
             
-            // Nombre del estudiante con número de DNI al lado en el documento PDF
-            const pdfDisplayName = student.matricula ? `${student.nombre} (${student.matricula})` : student.nombre;
-            doc.text(pdfDisplayName, marginX + 5, currentY + 11);
-            doc.text(student.grado, 190 - 5, currentY + 11, { align: 'right' });
+            // Valor Nombre
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(10.5);
+            doc.setTextColor(30, 41, 59);
+            doc.text(student.nombre, marginX + 5, currentY + 9.5);
 
-            currentY += 24; 
+            // Etiqueta DNI (reemplaza legajo)
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(7.5);
+            doc.setTextColor(148, 163, 184);
+            doc.text("DNI", marginX + 5, currentY + 14.5);
+
+            // Valor DNI
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(9);
+            doc.setTextColor(71, 85, 105);
+            const dniValue = student.matricula || "—";
+            doc.text(dniValue, marginX + 5, currentY + 19);
+
+            // Etiqueta Grado / Curso
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(7.5);
+            doc.setTextColor(148, 163, 184);
+            doc.text("CURSO / GRADO", 190 - 5, currentY + 4.5, { align: 'right' });
+
+            // Valor Grado / Curso
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(10);
+            doc.setTextColor(30, 41, 59);
+            doc.text(student.grado, 190 - 5, currentY + 9.5, { align: 'right' });
+
+            // Etiqueta Fecha de Generación
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(7.5);
+            doc.setTextColor(148, 163, 184);
+            doc.text("FECHA DE EMISIÓN", 190 - 5, currentY + 14.5, { align: 'right' });
+
+            // Valor Fecha de Generación
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(9);
+            doc.setTextColor(71, 85, 105);
+            doc.text(getGenerationDateText(), 190 - 5, currentY + 19, { align: 'right' });
+
+            currentY += 32; // Desplazamos las materias hacia abajo adecuadamente
 
             const materiasKeys = Object.keys(SUBJECTS_CONFIG);
             
             materiasKeys.forEach((subjKey, idx) => {
-                const config = SUBJECTS_CONFIG[subjKey];
                 const mData = student.materias[subjKey];
 
                 if (mData) {
@@ -862,7 +920,7 @@
                     doc.setFont("helvetica", "bold");
                     doc.setFontSize(9.5);
                     doc.setTextColor(186, 195, 209);
-                    doc.text(config.label, marginX, currentY);
+                    doc.text(SUBJECTS_CONFIG[subjKey].label, marginX, currentY);
                     
                     doc.setFont("helvetica", "normal");
                     doc.setFontSize(8.5);
@@ -952,7 +1010,7 @@
 
                     zip.file(fileName, pdfBlob);
 
-                    // Alimentar el índice utilizando el número de matrícula (DNI/Legajo)
+                    // Alimentar el índice utilizando el número de DNI/Matrícula
                     if (student.matricula) {
                         indexData[student.matricula] = {
                             archivo: fileName,
