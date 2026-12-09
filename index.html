@@ -269,8 +269,8 @@
 
         // Materias configuradas (Solamente Educación Religiosa y Robótica)
         const SUBJECTS_CONFIG = {
-            religion: { label: "Educación Religiosa" },
-            robotica: { label: "Robótica y Programación" }
+            religion: { label: "Educación Religiosa", placeholder: "Seleccionar Excel de Religión..." },
+            robotica: { label: "Robótica y Programación", placeholder: "Seleccionar Excel de Robótica..." }
         };
 
         // Función auxiliar para obtener mes y año actual en español
@@ -473,7 +473,6 @@
 
                 // Detectamos la fila de cabecera que contiene el legajo, DNI, matrícula, orden y nombres
                 const hasOrden = fila.some(c => c.toLowerCase().includes("nº orden") || c.toLowerCase().includes("orden"));
-                const hasLegajo = fila.some(c => c.toLowerCase().includes("matrícula") || c.toLowerCase().includes("matricula") || c.toLowerCase().includes("legajo") || c.toLowerCase().includes("dni"));
                 const hasNombre = fila.some(c => c.toLowerCase().includes("apellido y nombre") || c.toLowerCase().includes("apellido") || c.toLowerCase().includes("nombre"));
 
                 if (hasOrden && hasNombre) {
@@ -546,7 +545,8 @@
             let observacion = text;
             let calificacion = "MB"; 
 
-            const califRegex = /Calificaci[oó]n:\s*([A-Za-z]+)/i;
+            // Captura solo las palabras de la calificación en la misma línea y frena antes de saltos de línea, signos o "Prof"
+            const califRegex = /Calificaci[oó]n:[ \t]*([A-Za-zÁÉÍÓÚáéíóúÑñ]+(?:[ \t]+(?!Prof\b)[A-Za-zÁÉÍÓÚáéíóúÑñ]+)*)/i;
             const califMatch = text.match(califRegex);
             if (califMatch) {
                 calificacion = califMatch[1].trim();
@@ -569,483 +569,378 @@
         function clearData() {
             database = {};
             selectedStudentKey = null;
-            
-            ["religion", "robotica"].forEach(key => {
+
+            Object.keys(SUBJECTS_CONFIG).forEach(key => {
                 document.getElementById(`file-${key}`).value = "";
-                
+
                 const nameSpan = document.getElementById(`name-${key}`);
-                nameSpan.innerText = "Seleccionar planilla...";
+                nameSpan.innerText = SUBJECTS_CONFIG[key].placeholder;
                 nameSpan.className = "text-xs font-medium text-slate-600 truncate max-w-[200px]";
-                
+
                 const badgeSpan = document.getElementById(`badge-${key}`);
                 badgeSpan.innerText = "FALTA";
                 badgeSpan.className = "text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-bold";
-                
+
                 const icon = document.getElementById(`icon-${key}`);
-                icon.className = "w-5 h-5 text-slate-400";
+                icon.className = "w-5 h-5 text-slate-400 group-hover:text-blue-500";
             });
 
-            document.getElementById('preview-student-name').innerText = "—";
-            document.getElementById('preview-student-dni').innerText = "—";
-            document.getElementById('preview-student-date').innerText = "—";
-            document.getElementById('preview-student-grade').innerText = "—";
-            document.getElementById('preview-subjects-container').innerHTML = `
+            document.getElementById("search-student").value = "";
+            document.getElementById("total-students-count").innerText = "0 alumnos cargados";
+            document.getElementById("students-list-container").innerHTML = "Sube al menos un archivo para listar los estudiantes.";
+            document.getElementById("students-list-container").className = "max-h-[300px] overflow-y-auto space-y-1 pr-1 text-sm text-slate-400 italic text-center py-4";
+
+            const btnZip = document.getElementById("btn-generate-zip");
+            btnZip.disabled = true;
+            btnZip.className = "w-full bg-slate-200 text-slate-400 font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 transition cursor-not-allowed";
+
+            document.getElementById("btn-download-single").disabled = true;
+            document.getElementById("preview-student-name").innerText = "—";
+            document.getElementById("preview-student-dni").innerText = "—";
+            document.getElementById("preview-student-date").innerText = "—";
+            document.getElementById("preview-student-grade").innerText = "—";
+            document.getElementById("preview-subjects-container").innerHTML = `
                 <div class="text-center py-20 text-slate-400">
                     <i data-lucide="file-question" class="w-12 h-12 mx-auto stroke-1 mb-2"></i>
                     <p class="text-sm">Sube las planillas Excel para unificar y visualizar los itinerarios.</p>
                 </div>
             `;
-            
-            const btnSingle = document.getElementById('btn-download-single');
-            btnSingle.disabled = true;
-            
-            const btnZip = document.getElementById('btn-generate-zip');
-            btnZip.disabled = true;
-            btnZip.className = "w-full bg-slate-200 text-slate-400 font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 transition cursor-not-allowed";
 
-            updateStudentsList();
             lucide.createIcons();
-            showAlert("Se han restablecido todas las planillas correctamente.", "info");
+            showAlert("Todos los datos y planillas fueron limpiados.", "info");
+        }
+
+        function enableGenerateButtons() {
+            const keys = Object.keys(database);
+            const count = keys.length;
+            document.getElementById("total-students-count").innerText = `${count} ${count === 1 ? "alumno cargado" : "alumnos cargados"}`;
+
+            const btnZip = document.getElementById("btn-generate-zip");
+            if (count > 0) {
+                btnZip.disabled = false;
+                btnZip.className = "w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 transition shadow-md cursor-pointer";
+            }
         }
 
         function updateStudentsList() {
-            const container = document.getElementById('students-list-container');
-            const totalBadge = document.getElementById('total-students-count');
-            
-            const keys = Object.keys(database).sort((a, b) => database[a].nombre.localeCompare(database[b].nombre));
-            const totalSubjects = Object.keys(SUBJECTS_CONFIG).length;
-            
-            if (keys.length === 0) {
-                container.innerHTML = `Sube al menos un archivo para listar los estudiantes.`;
-                totalBadge.innerText = "0 alumnos cargados";
+            const container = document.getElementById("students-list-container");
+            const searchTerm = document.getElementById("search-student").value.toLowerCase().trim();
+            const keys = Object.keys(database).sort((a, b) =>
+                database[a].nombre.localeCompare(database[b].nombre, "es")
+            );
+
+            const filteredKeys = keys.filter(key =>
+                database[key].nombre.toLowerCase().includes(searchTerm) ||
+                String(database[key].matricula).toLowerCase().includes(searchTerm)
+            );
+
+            if (filteredKeys.length === 0) {
+                container.className = "max-h-[300px] overflow-y-auto space-y-1 pr-1 text-sm text-slate-400 italic text-center py-4";
+                container.innerHTML = keys.length === 0
+                    ? "Sube al menos un archivo para listar los estudiantes."
+                    : "No se encontraron alumnos con ese criterio.";
                 return;
             }
 
-            totalBadge.innerText = `${keys.length} alumnos cargados`;
+            container.className = "max-h-[300px] overflow-y-auto space-y-1.5 pr-1";
             container.innerHTML = "";
 
-            keys.forEach(key => {
-                const s = database[key];
-                const countSubjects = Object.keys(s.materias).length;
+            if (!selectedStudentKey || !database[selectedStudentKey]) {
+                selectedStudentKey = filteredKeys[0];
+            }
 
-                const btn = document.createElement('button');
-                btn.type = "button";
-                btn.className = `w-full text-left px-3 py-2.5 rounded-xl transition text-xs flex items-center justify-between gap-2 border ${selectedStudentKey === key ? 'bg-blue-50 border-blue-200 text-blue-900 font-semibold' : 'bg-white hover:bg-slate-50 border-slate-100 text-slate-700'}`;
-                btn.onclick = () => selectStudent(key);
-                
-                // Mostrar nombre del estudiante acompañado directamente de su DNI de manera limpia
-                const displayLabel = s.matricula ? `${s.nombre} (DNI: ${s.matricula})` : s.nombre;
+            filteredKeys.forEach(key => {
+                const student = database[key];
+                const isSelected = key === selectedStudentKey;
+                const subjectCount = Object.keys(student.materias).length;
 
-                btn.innerHTML = `
-                    <div class="truncate max-w-[80%]">
-                        <span class="block font-bold text-slate-800 truncate">${displayLabel}</span>
-                        <span class="text-[10px] text-slate-400 block">${s.grado}</span>
+                const item = document.createElement("button");
+                item.type = "button";
+                item.onclick = () => selectStudent(key);
+                item.className = `w-full text-left px-3 py-2.5 rounded-lg border transition flex items-center justify-between ${
+                    isSelected
+                        ? "bg-blue-50 border-blue-300 text-blue-900 font-semibold shadow-xs"
+                        : "bg-white border-slate-200 hover:bg-slate-50 text-slate-700"
+                }`;
+
+                item.innerHTML = `
+                    <div class="truncate pr-2">
+                        <div class="text-xs font-semibold truncate">${student.nombre}</div>
+                        <div class="text-[10px] text-slate-500">${student.matricula ? `DNI: ${student.matricula} • ` : ""}${student.grado}</div>
                     </div>
-                    <span class="px-2 py-0.5 rounded-full text-[9px] font-bold ${countSubjects === totalSubjects ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                        ${countSubjects}/${totalSubjects} mat.
+                    <span class="shrink-0 text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                        isSelected ? "bg-blue-900 text-white" : "bg-slate-100 text-slate-600"
+                    }">
+                        ${subjectCount} mat.
                     </span>
                 `;
-                container.appendChild(btn);
+                container.appendChild(item);
             });
 
-            if (!selectedStudentKey && keys.length > 0) {
-                selectStudent(keys[0]);
-            }
+            renderStudentPreview(selectedStudentKey);
         }
 
         function filterStudents() {
-            const query = document.getElementById('search-student').value.toLowerCase();
-            const container = document.getElementById('students-list-container');
-            const buttons = container.getElementsByTagName('button');
-
-            for (let btn of buttons) {
-                const textContent = btn.innerText.toLowerCase();
-                if (textContent.includes(query)) {
-                    btn.classList.remove('hidden');
-                } else {
-                    btn.classList.add('hidden');
-                }
-            }
+            updateStudentsList();
         }
 
         function selectStudent(key) {
             selectedStudentKey = key;
+            updateStudentsList();
+        }
+
+        function renderStudentPreview(key) {
             const student = database[key];
+            if (!student) return;
 
-            // Renderizar la previsualización del alumno
-            document.getElementById('preview-student-name').innerText = student.nombre;
-            document.getElementById('preview-student-dni').innerText = student.matricula || "—";
-            document.getElementById('preview-student-date').innerText = getGenerationDateText();
-            document.getElementById('preview-student-grade').innerText = student.grado;
+            document.getElementById("btn-download-single").disabled = false;
+            document.getElementById("preview-student-name").innerText = student.nombre;
+            document.getElementById("preview-student-dni").innerText = student.matricula || "No especificado";
+            document.getElementById("preview-student-date").innerText = getGenerationDateText();
+            document.getElementById("preview-student-grade").innerText = student.grado;
 
-            const container = document.getElementById('preview-subjects-container');
+            const container = document.getElementById("preview-subjects-container");
             container.innerHTML = "";
 
-            const subjectsKeys = Object.keys(SUBJECTS_CONFIG);
-            subjectsKeys.forEach((subjKey, idx) => {
-                const config = SUBJECTS_CONFIG[subjKey];
-                const data = student.materias[subjKey];
+            Object.keys(SUBJECTS_CONFIG).forEach(subjectKey => {
+                const subjectData = student.materias[subjectKey];
+                if (!subjectData) return;
 
-                const block = document.createElement('div');
-                block.className = "space-y-3";
-
-                const contentDiv = document.createElement('div');
-                contentDiv.className = "border-l-4 border-blue-900 pl-4 py-1.5 space-y-1.5";
-
-                if (data) {
-                    contentDiv.innerHTML = `
-                        <div class="flex items-center justify-between">
-                            <h4 class="font-bold text-slate-900 text-sm tracking-wide">${data.materiaOriginal}</h4>
-                            <span class="text-xs bg-blue-100 text-blue-900 font-bold px-2.5 py-0.5 rounded-full border border-blue-200">
-                                Calificación: ${data.calificacion}
-                            </span>
-                        </div>
-                        <p class="text-[10pt] text-slate-700 leading-relaxed text-justify italic font-serif">${data.observacion}</p>
-                    `;
-                } else {
-                    contentDiv.className = "border-l-4 border-slate-200 pl-4 py-1 space-y-1 bg-slate-50 rounded-r-lg pr-4 border-dashed";
-                    contentDiv.innerHTML = `
-                        <div class="flex items-center justify-between text-slate-400">
-                            <h4 class="font-semibold text-xs tracking-wide uppercase">${config.label}</h4>
-                            <span class="text-[10px] bg-slate-100 px-2 py-0.5 rounded-full">Falta planilla de esta materia</span>
-                        </div>
-                    `;
-                }
-
-                block.appendChild(contentDiv);
-
-                if (idx < subjectsKeys.length - 1) {
-                    const hr = document.createElement('hr');
-                    hr.className = "border-slate-200 my-4";
-                    block.appendChild(hr);
-                }
-
-                container.appendChild(block);
+                const card = document.createElement("div");
+                card.className = "border border-slate-200 rounded-lg overflow-hidden";
+                card.innerHTML = `
+                    <div class="bg-blue-900 text-white px-4 py-2 flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold uppercase tracking-wider">${SUBJECTS_CONFIG[subjectKey].label}</span>
+                        <span class="text-[10px] bg-white/20 px-2.5 py-0.5 rounded font-bold mr-5 shrink-0">
+                            Calificación: ${subjectData.calificacion}
+                        </span>
+                    </div>
+                    <div class="p-3.5 bg-white text-[10pt] text-slate-700 leading-relaxed">
+                        ${subjectData.observacion}
+                    </div>
+                `;
+                container.appendChild(card);
             });
-
-            const btnSingle = document.getElementById('btn-download-single');
-            btnSingle.disabled = false;
-
-            updateActiveListHighlight();
         }
 
-        function updateActiveListHighlight() {
-            const container = document.getElementById('students-list-container');
-            const buttons = container.getElementsByTagName('button');
-            for (let btn of buttons) {
-                const isSelected = btn.innerHTML.includes(database[selectedStudentKey]?.nombre);
-                if (isSelected) {
-                    btn.className = "w-full text-left px-3 py-2.5 rounded-xl transition text-xs flex items-center justify-between gap-2 border bg-blue-50 border-blue-200 text-blue-900 font-semibold";
-                } else {
-                    btn.className = `w-full text-left px-3 py-2.5 rounded-xl transition text-xs flex items-center justify-between gap-2 border bg-white hover:bg-slate-50 border-slate-100 text-slate-700`;
-                }
-            }
-        }
-
-        function enableGenerateButtons() {
-            const hasData = Object.keys(database).length > 0;
-            const btnZip = document.getElementById('btn-generate-zip');
-            
-            if (hasData) {
-                btnZip.disabled = false;
-                btnZip.classList.remove('bg-slate-200', 'text-slate-400', 'cursor-not-allowed');
-                btnZip.classList.add('bg-blue-950', 'text-white', 'hover:bg-blue-900', 'shadow-lg', 'cursor-pointer');
-            }
-        }
-
-        function drawJustifiedParagraph(doc, text, x, y, maxWidth, lineHeight) {
-            const lines = doc.splitTextToSize(text, maxWidth);
-            const spaceWidth = doc.getTextWidth(" ");
-            
-            lines.forEach((lineText, lineIdx) => {
-                const isLastLine = lineIdx === lines.length - 1;
-                const words = lineText.trim().split(/\s+/);
-                
-                if (isLastLine || words.length <= 1) {
-                    doc.text(lineText, x, y);
-                } else {
-                    const totalWordsWidth = words.reduce((acc, word) => acc + doc.getTextWidth(word), 0);
-                    const totalSpaceToDistribute = maxWidth - totalWordsWidth;
-                    const extraSpacePerGap = totalSpaceToDistribute / (words.length - 1);
-                    
-                    const normalLineWidth = totalWordsWidth + (words.length - 1) * spaceWidth;
-                    
-                    if (extraSpacePerGap > spaceWidth * 2.5 || normalLineWidth < (maxWidth * 0.75)) {
-                        doc.text(lineText, x, y);
-                    } else {
-                        let currentX = x;
-                        words.forEach((word) => {
-                            doc.text(word, currentX, y);
-                            currentX += doc.getTextWidth(word) + extraSpacePerGap;
-                        });
-                    }
-                }
-                y += lineHeight;
-            });
-            
-            return lines.length * lineHeight;
-        }
-
-        function createPDFForStudent(student) {
+        // Construir documento jsPDF para un estudiante
+        function createStudentPDFDoc(student) {
             const { jsPDF } = window.jspdf;
-            const doc = new jsPDF({
-                orientation: 'portrait',
-                unit: 'mm',
-                format: 'letter'
-            });
+            const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
-            const marginX = 20;
-            
-            if (institutionLogoBase64) {
-                let printWidth = 50; 
-                let ratio = logoWidthPx / logoHeightPx;
-                let printHeight = printWidth / ratio;
-                
-                if (printHeight > 18) {
-                    printHeight = 18;
-                    printWidth = printHeight * ratio;
-                }
-                
-                doc.addImage(institutionLogoBase64, 'JPEG', marginX, 10, printWidth, printHeight);
+            const margin = 20;
+            const pageWidth = 210;
+            const contentWidth = pageWidth - margin * 2;
+            let y = 18;
+
+            // Encabezado: Logo o texto institucional
+            if (institutionLogoBase64 && logoWidthPx > 0 && logoHeightPx > 0) {
+                const maxLogoHeight = 20;
+                const maxLogoWidth = 85;
+                const ratio = Math.min(maxLogoWidth / logoWidthPx, maxLogoHeight / logoHeightPx);
+                const drawW = logoWidthPx * ratio;
+                const drawH = logoHeightPx * ratio;
+                const format = institutionLogoBase64.includes("image/png") ? "PNG" : "JPEG";
+                doc.addImage(institutionLogoBase64, format, margin, y, drawW, drawH);
             } else {
                 doc.setFont("helvetica", "bold");
-                doc.setFontSize(14);
-                doc.setTextColor(30, 27, 75); 
-                doc.text("COLEGIO SAN JOSÉ", marginX, 18);
+                doc.setFontSize(15);
+                doc.setTextColor(30, 58, 138);
+                doc.text("COLEGIO SAN JOSÉ", margin, y + 7);
+
                 doc.setFont("helvetica", "italic");
-                doc.setFontSize(8.5);
+                doc.setFontSize(9);
                 doc.setTextColor(100, 116, 139);
-                doc.text("Educación en valores", marginX, 23);
+                doc.text("Educación en valores", margin, y + 13);
             }
-            
+
+            // Datos institucionales a la derecha
             doc.setFont("helvetica", "normal");
             doc.setFontSize(8);
             doc.setTextColor(100, 116, 139);
-            doc.text("Independencia 302 - Córdoba", 195, 15, { align: 'right' });
-            doc.text("Tel: 0351-4223428", 195, 19, { align: 'right' });
-            doc.text("Ciclo Lectivo 2026", 195, 23, { align: 'right' });
+            doc.text("INDEPENDENCIA 302 - CÓRDOBA", pageWidth - margin, y + 4, { align: "right" });
+            doc.text("TEL: 0351-4223428", pageWidth - margin, y + 9, { align: "right" });
 
+            doc.setFont("helvetica", "bold");
+            doc.setTextColor(71, 85, 105);
+            doc.text("CICLO LECTIVO 2026", pageWidth - margin, y + 15, { align: "right" });
+
+            y += 24;
             doc.setDrawColor(203, 213, 225);
-            doc.setLineWidth(0.4);
-            doc.line(marginX, 30, 195, 30);
+            doc.line(margin, y, pageWidth - margin, y);
+
+            // Título del documento
+            y += 10;
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(12);
+            doc.setTextColor(30, 41, 59);
+            doc.text("ITINERARIO DE APRENDIZAJES", pageWidth / 2, y, { align: "center" });
+
+            // Caja de datos del alumno (Nombre, DNI, Fecha de Emisión y Grado)
+            y += 7;
+            doc.setFillColor(248, 250, 252);
+            doc.setDrawColor(226, 232, 240);
+            doc.roundedRect(margin, y, contentWidth, 34, 2, 2, "FD");
+
+            // Columna Izquierda: Estudiante, DNI, Fecha
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(7);
+            doc.setTextColor(148, 163, 184);
+            doc.text("ESTUDIANTE", margin + 4, y + 5.5);
 
             doc.setFont("helvetica", "bold");
             doc.setFontSize(11);
-            doc.setTextColor(15, 23, 42);
-            doc.text("ITINERARIO DE APRENDIZAJES", 105, 37, { align: 'center' });
+            doc.setTextColor(30, 58, 138);
+            doc.text(student.nombre, margin + 4, y + 11.5);
 
-            // Cuadro de Información: Nombre arriba, DNI abajo, Fecha al final
-            let currentY = 42;
-            doc.setFillColor(248, 250, 252);
-            doc.setDrawColor(226, 232, 240);
-            // Incrementamos la altura del cuadro de información de 16 a 24 para dar espacio
-            doc.roundedRect(marginX, currentY, 175, 24, 2, 2, 'FD');
-
-            // Etiqueta Estudiante
-            doc.setFont("helvetica", "normal");
-            doc.setFontSize(7.5);
-            doc.setTextColor(148, 163, 184);
-            doc.text("ESTUDIANTE", marginX + 5, currentY + 4.5);
-            
-            // Valor Nombre
             doc.setFont("helvetica", "bold");
-            doc.setFontSize(10.5);
-            doc.setTextColor(30, 41, 59);
-            doc.text(student.nombre, marginX + 5, currentY + 9.5);
-
-            // Etiqueta DNI (reemplaza legajo)
-            doc.setFont("helvetica", "normal");
-            doc.setFontSize(7.5);
+            doc.setFontSize(7);
             doc.setTextColor(148, 163, 184);
-            doc.text("DNI", marginX + 5, currentY + 14.5);
+            doc.text("DNI", margin + 4, y + 17.5);
 
-            // Valor DNI
             doc.setFont("helvetica", "bold");
             doc.setFontSize(9);
-            doc.setTextColor(71, 85, 105);
-            const dniValue = student.matricula || "—";
-            doc.text(dniValue, marginX + 5, currentY + 19);
+            doc.setTextColor(51, 65, 85);
+            doc.text(student.matricula || "No especificado", margin + 4, y + 22);
 
-            // Etiqueta Grado / Curso
-            doc.setFont("helvetica", "normal");
-            doc.setFontSize(7.5);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(7);
             doc.setTextColor(148, 163, 184);
-            doc.text("CURSO / GRADO", 190 - 5, currentY + 4.5, { align: 'right' });
+            doc.text("FECHA DE EMISIÓN", margin + 4, y + 27.5);
 
-            // Valor Grado / Curso
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(8.5);
+            doc.setTextColor(71, 85, 105);
+            doc.text(getGenerationDateText(), margin + 4, y + 31.5);
+
+            // Columna Derecha: Grado / Curso
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(7);
+            doc.setTextColor(148, 163, 184);
+            doc.text("GRADO / CURSO", pageWidth - margin - 4, y + 5.5, { align: "right" });
+
             doc.setFont("helvetica", "bold");
             doc.setFontSize(10);
             doc.setTextColor(30, 41, 59);
-            doc.text(student.grado, 190 - 5, currentY + 9.5, { align: 'right' });
+            doc.text(student.grado, pageWidth - margin - 4, y + 11.5, { align: "right" });
 
-            // Etiqueta Fecha de Generación
-            doc.setFont("helvetica", "normal");
-            doc.setFontSize(7.5);
-            doc.setTextColor(148, 163, 184);
-            doc.text("FECHA DE EMISIÓN", 190 - 5, currentY + 14.5, { align: 'right' });
+            y += 41;
 
-            // Valor Fecha de Generación
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(9);
-            doc.setTextColor(71, 85, 105);
-            doc.text(getGenerationDateText(), 190 - 5, currentY + 19, { align: 'right' });
+            // Bloques de cada materia
+            Object.keys(SUBJECTS_CONFIG).forEach(subjectKey => {
+                const subjectData = student.materias[subjectKey];
+                if (!subjectData) return;
 
-            currentY += 32; // Desplazamos las materias hacia abajo adecuadamente
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(9.5);
+                const wrappedText = doc.splitTextToSize(subjectData.observacion, contentWidth - 8);
+                const textHeight = wrappedText.length * 4.8;
+                const boxHeight = 8 + textHeight + 6;
 
-            const materiasKeys = Object.keys(SUBJECTS_CONFIG);
-            
-            materiasKeys.forEach((subjKey, idx) => {
-                const mData = student.materias[subjKey];
-
-                if (mData) {
-                    doc.setFont("helvetica", "bold");
-                    doc.setFontSize(10);
-                    doc.setTextColor(15, 23, 42);
-                    doc.text(mData.materiaOriginal, marginX, currentY);
-
-                    doc.setFont("helvetica", "bold");
-                    doc.setFontSize(9.5);
-                    doc.text(`Calificación: ${mData.calificacion}`, 195, currentY, { align: 'right' });
-
-                    currentY += 5;
-
-                    doc.setFont("helvetica", "italic");
-                    doc.setFontSize(9);
-                    doc.setTextColor(71, 85, 105);
-
-                    const obsText = mData.observacion;
-                    const alturaConsumida = drawJustifiedParagraph(doc, obsText, marginX, currentY, 175, 4.5);
-                    currentY += alturaConsumida + 5;
-                } else {
-                    doc.setFont("helvetica", "bold");
-                    doc.setFontSize(9.5);
-                    doc.setTextColor(186, 195, 209);
-                    doc.text(SUBJECTS_CONFIG[subjKey].label, marginX, currentY);
-                    
-                    doc.setFont("helvetica", "normal");
-                    doc.setFontSize(8.5);
-                    doc.text(`Planilla no cargada`, 195, currentY, { align: 'right' });
-                    
-                    currentY += 8;
+                // Salto de página si no entra el bloque
+                if (y + boxHeight > 272) {
+                    doc.addPage();
+                    y = 20;
                 }
 
-                if (idx < materiasKeys.length - 1) {
-                    doc.setDrawColor(226, 232, 240);
-                    doc.setLineWidth(0.3);
-                    doc.line(marginX, currentY - 2.5, 195, currentY - 2.5);
-                    currentY += 4;
-                }
+                // Cabecera azul de la materia
+                doc.setFillColor(30, 58, 138);
+                doc.rect(margin, y, contentWidth, 8, "F");
+
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(8.5);
+                doc.setTextColor(255, 255, 255);
+                doc.text(SUBJECTS_CONFIG[subjectKey].label.toUpperCase(), margin + 4, y + 5.3);
+                // Calificación corrida 14 mm hacia adentro desde el borde derecho
+                doc.text(`Calificación: ${subjectData.calificacion}`, pageWidth - margin - 14, y + 5.3, { align: "right" });
+
+                // Cuerpo de la observación
+                doc.setDrawColor(226, 232, 240);
+                doc.rect(margin, y + 8, contentWidth, textHeight + 6, "S");
+
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(9.5);
+                doc.setTextColor(51, 65, 85);
+                doc.text(wrappedText, margin + 4, y + 13.5);
+
+                y += boxHeight + 5;
             });
 
-            doc.setFont("helvetica", "normal");
-            doc.setFontSize(8);
-            doc.setTextColor(148, 163, 184);
-            doc.text("Colegio San José — Itinerarios de Aprendizajes", marginX, 264);
-            doc.text("Córdoba, Argentina", 195, 264, { align: 'right' });
+            // Pie de página en todas las hojas
+            const totalPages = doc.internal.getNumberOfPages();
+            for (let p = 1; p <= totalPages; p++) {
+                doc.setPage(p);
+                doc.setDrawColor(226, 232, 240);
+                doc.line(margin, 280, pageWidth - margin, 280);
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(8);
+                doc.setTextColor(148, 163, 184);
+                doc.text("Colegio San José — Itinerarios de Aprendizajes", margin, 285);
+                doc.text("Córdoba, Argentina", pageWidth - margin, 285, { align: "right" });
+            }
 
             return doc;
         }
 
-        // Función de saneamiento de nombres para nombres de archivos seguros y limpios
-        function sanitizeNameForFilename(name) {
-            return name.normalize("NFD")
-                .replace(/[\u0300-\u036f]/g, "") // Eliminar acentos
-                .replace(/[^a-zA-Z0-9\s-_]/g, "") // Eliminar caracteres especiales excepto espacios y guiones
+        function sanitizeFilename(name) {
+            return name
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/[^a-zA-Z0-9_\-\s]/g, "")
                 .trim()
-                .replace(/[\s,]+/g, "_") // Reemplazar comas o espacios con un guion bajo único
-                .toUpperCase();
+                .replace(/\s+/g, "_");
         }
 
+        // Descargar el PDF del alumno seleccionado
         function downloadSelectedPDF() {
-            if (!selectedStudentKey) return;
-            try {
-                const student = database[selectedStudentKey];
-                const doc = createPDFForStudent(student);
-                
-                const cleanName = sanitizeNameForFilename(student.nombre);
-                const fileName = student.matricula 
-                    ? `${student.matricula}-${cleanName}.pdf` 
-                    : `${cleanName}.pdf`;
-
-                doc.save(fileName);
-                showAlert(`PDF de ${student.nombre} descargado exitosamente.`, "success");
-            } catch (err) {
-                console.error(err);
-                showAlert("Ocurrió un error al generar este archivo PDF.", "error");
-            }
+            if (!selectedStudentKey || !database[selectedStudentKey]) return;
+            const student = database[selectedStudentKey];
+            const doc = createStudentPDFDoc(student);
+            const filename = `Itinerario_${sanitizeFilename(student.nombre)}.pdf`;
+            doc.save(filename);
+            showAlert(`PDF descargado: ${filename}`, "success");
         }
 
-        function generateAllPDFsZip() {
+        // Generar y descargar todos los PDFs en un archivo ZIP
+        async function generateAllPDFsZip() {
             const keys = Object.keys(database);
             if (keys.length === 0) return;
 
-            const btnZip = document.getElementById('btn-generate-zip');
+            const btnZip = document.getElementById("btn-generate-zip");
+            const originalHTML = btnZip.innerHTML;
             btnZip.disabled = true;
-            btnZip.innerText = "Comprimiendo carpeta y generando índice...";
+            btnZip.innerHTML = `<i data-lucide="loader-2" class="animate-spin"></i> Generando ${keys.length} PDFs...`;
+            lucide.createIcons();
 
             try {
                 const zip = new JSZip();
-                const indexData = {}; // Índice JSON autogestionado
-
-                const primerEstudiante = database[keys[0]];
-                const gradoDetectado = primerEstudiante.grado || "Itinerarios";
-                
-                const nombreSeguroGrado = gradoDetectado
-                    .normalize("NFD")
-                    .replace(/[\u0300-\u036f]/g, "") 
-                    .replace(/[º°]/g, "")           
-                    .replace(/[^a-zA-Z0-9\s-]/g, "") 
-                    .trim()
-                    .replace(/\s+/g, "_");          
 
                 keys.forEach(key => {
                     const student = database[key];
-                    const doc = createPDFForStudent(student);
-                    const pdfBlob = doc.output('blob');
-                    
-                    const cleanName = sanitizeNameForFilename(student.nombre);
-                    const fileName = student.matricula 
-                        ? `${student.matricula}-${cleanName}.pdf` 
-                        : `${cleanName}.pdf`;
-
-                    zip.file(fileName, pdfBlob);
-
-                    // Alimentar el índice utilizando el número de DNI/Matrícula
-                    if (student.matricula) {
-                        indexData[student.matricula] = {
-                            archivo: fileName,
-                            nombre: student.nombre,
-                            grado: student.grado
-                        };
-                    }
+                    const doc = createStudentPDFDoc(student);
+                    const pdfBlob = doc.output("blob");
+                    const gradeFolder = sanitizeFilename(student.grado || "General");
+                    const filename = `${gradeFolder}/Itinerario_${sanitizeFilename(student.nombre)}.pdf`;
+                    zip.file(filename, pdfBlob);
                 });
 
-                // Añadir el archivo 'itinerarios.json' al directorio raíz del ZIP generado
-                zip.file("itinerarios.json", JSON.stringify(indexData, null, 2));
+                const zipBlob = await zip.generateAsync({ type: "blob" });
+                const url = URL.createObjectURL(zipBlob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = `Itinerarios_Colegio_San_Jose_2026.zip`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
 
-                zip.generateAsync({ type: "blob" }).then(function(content) {
-                    const link = document.createElement('a');
-                    link.href = URL.createObjectURL(content);
-                    link.download = `${nombreSeguroGrado}_Itinerarios.zip`; 
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
-
-                    btnZip.disabled = false;
-                    btnZip.innerText = "Descargar Todos los PDFs (ZIP)";
-                    enableGenerateButtons();
-                    showAlert("Comprimido ZIP y archivo 'itinerarios.json' generados con éxito. Listo para subir al hosting.", "success");
-                }).catch(err => {
-                    console.error("Error al comprimir los PDFs:", err);
-                    showAlert("Ocurrió un error al generar el empaquetado ZIP.", "error");
-                    btnZip.disabled = false;
-                    btnZip.innerText = "Descargar Todos los PDFs (ZIP)";
-                });
-            } catch (err) {
-                console.error(err);
-                showAlert("Error crítico durante la compresión.", "error");
+                showAlert(`Se generó el ZIP con ${keys.length} itinerarios en PDF.`, "success");
+            } catch (error) {
+                showAlert("Error al generar el archivo ZIP: " + error.message, "error");
+            } finally {
                 btnZip.disabled = false;
-                btnZip.innerText = "Descargar Todos los PDFs (ZIP)";
+                btnZip.innerHTML = originalHTML;
+                lucide.createIcons();
             }
         }
     </script>
